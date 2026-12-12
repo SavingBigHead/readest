@@ -22,6 +22,7 @@ async function loadAccess(personal = false) {
 		"@/utils/supabase": { supabase: {} },
 		"@/types/quota": { UserPlan: {} },
 		"@/services/constants": {
+			FREE_PLAN_DEVICE_LIMIT: 3,
 			DEFAULT_STORAGE_QUOTA: {
 				free: 500 * MiB,
 				plus: 5 * 1024 * MiB,
