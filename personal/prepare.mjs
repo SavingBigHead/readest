@@ -29,6 +29,13 @@ const accessFile = path.join(app, 'src/utils/access.ts');
 writeFileSync(accessFile, patchAccess(readFileSync(accessFile, 'utf8')));
 const constantsFile = path.join(app, 'src/services/constants.ts');
 writeFileSync(constantsFile, patchUpdates(readFileSync(constantsFile, 'utf8'), repository, pubkey));
+// On Windows, npx can resolve pnpm's PostCSS shim relative to the wrong directory.
+for (const layer of ['annotation', 'text']) {
+  const name = `copy-flatten-pdfjs-${layer}-layer-css`;
+  if (pkg.scripts[name]?.startsWith('npx postcss ')) {
+    pkg.scripts[name] = pkg.scripts[name].replace(/^npx postcss /, 'node ./node_modules/postcss-cli/index.js ');
+  }
+}
 pkg.version += '-personal.' + revision;
 writeJSON(path.join(app, 'package.json'), pkg);
 const configFile = path.join(app, 'src-tauri/tauri.conf.json');

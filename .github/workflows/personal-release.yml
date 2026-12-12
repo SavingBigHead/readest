@@ -323,7 +323,9 @@ jobs:
           # Restore only native customizations; keep the access patch and personal config.
           git restore -- src-tauri/gen/android
           node ../../personal/configure-android.mjs .
-          pnpm tauri android build -t aarch64
+          export GRADLE_USER_HOME="$RUNNER_TEMP/readest-gradle"
+          install -Dm644 ../../personal/android-maven.init.gradle "$GRADLE_USER_HOME/init.d/central.gradle"
+          bash ../../personal/build-android.sh
           mkdir -p "$GITHUB_WORKSPACE/dist"
           apk="$GITHUB_WORKSPACE/dist/Readest-Personal_${PERSONAL_VERSION}_android-arm64.apk"
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"

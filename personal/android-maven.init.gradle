@@ -1,0 +1,17 @@
+// The buildSrc Kotlin DSL plugin resolves its classpath via the plugin portal,
+// which redirects Kotlin downloads to Maven Central. Keep the portal for plugins.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { settings ->
+    if (settings.settingsDir.name == 'buildSrc') {
+        settings.pluginManagement.repositories {
+            maven { url = centralMirror }
+            gradlePluginPortal()
+        }
+    }
+}
+
+// Tauri declares google() and mavenCentral() later in each build script.
+beforeProject { project ->
+    project.buildscript.repositories.maven { url = centralMirror }
+    project.repositories.maven { url = centralMirror }
+}
