@@ -60,16 +60,41 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: 24
-      - name: Test release selection and personal access
-        run: node --experimental-vm-modules --test personal/tests/*.test.mjs
+      - name: Test release selection and source sync
+        run: node --test personal/tests/{check-release,github-api,sync-release}.test.mjs
       - name: Check latest official stable release
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: node personal/check-release.mjs
 
-  prepare:
+  sync:
     needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      upstream_sha: ${{ steps.sync.outputs.upstream_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - name: Sync official release source while preserving .github and personal
+        id: sync
+        env:
+          UPSTREAM_TAG: ${{ needs.check.outputs.upstream_tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node personal/sync-release.mjs
+
+  prepare:
+    needs: [check, sync]
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     outputs:
@@ -82,7 +107,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: readest/readest
-          ref: ${{ needs.check.outputs.upstream_tag }}
+          ref: ${{ needs.sync.outputs.upstream_sha }}
           path: source
           submodules: recursive
           persist-credentials: false

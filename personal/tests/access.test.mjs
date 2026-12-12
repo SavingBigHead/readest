@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 
-// Execute the actual module with service dependencies isolated. No network or real account.
-const source = stripTypeScriptTypes(
-	readFileSync(
-		new URL("../../apps/readest-app/src/utils/access.ts", import.meta.url),
-		"utf8",
-	),
-);
+import { patchAccess } from "../patch-access.mjs";
+
+// main tracks pristine upstream files. Prepared source must pass with its actual patch.
+const raw = readFileSync(new URL("../../apps/readest-app/src/utils/access.ts", import.meta.url), "utf8");
+const prepared = existsSync(new URL("../build.json", import.meta.url));
+const source = stripTypeScriptTypes(prepared ? raw : patchAccess(raw));
 const MiB = 1024 ** 2;
 
 async function loadAccess(personal = false) {
