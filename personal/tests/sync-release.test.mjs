@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { checksManifest } from '../build-deps.mjs';
 import { syncRelease } from '../sync-release.mjs';
 
 test('sync takes the exact official tree except for both private directories and protects local edits', (t) => {
@@ -23,18 +24,23 @@ test('sync takes the exact official tree except for both private directories and
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.invalid');
   const pkg = 'apps/readest-app/package.json';
+  const pr = '  rust_lint:\n      - run: |\n          sudo apt-get install -y pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev\n';
+  const checks = pr + pr.replace('rust_lint', 'build_tauri_app').trimEnd() + ' xvfb\n';
+  write('.github/workflows/pull-request.yml', checks);
   write(pkg, '{"version":"1.0.0"}');
   write('.github/workflows/release.yml', 'official');
   write('removed.txt', 'old');
   const first = commit('first release');
   git('switch', '-qc', 'main');
   write('personal/patch', 'local');
+  write('personal/check-deps.json', checksManifest(checks, '1.0.0'));
   write('.github/workflows/release.yml', 'local');
   const base = commit('maintain fork');
   git('switch', '-q', 'official');
   write(pkg, '{"version":"1.1.0"}');
   write('.github/workflows/nightly.yml', 'new upstream workflow');
   write('personal/new', 'upstream');
+  write('.github/workflows/pull-request.yml', checks.replace('xvfb', 'xvfb libnew-dev'));
   write('new dir/added.txt', 'new');
   git('rm', '-q', 'removed.txt');
   const next = commit('second release');
@@ -44,7 +50,11 @@ test('sync takes the exact official tree except for both private directories and
   const merged = syncRelease(cwd, 'v1.1.0', next);
   assert.equal(git('rev-parse', `${merged}^1`), base);
   assert.equal(git('rev-parse', `${merged}^2`), next);
-  git('diff', '--exit-code', base, merged, '--', '.github', 'personal');
+  git('diff', '--exit-code', base, merged, '--', '.github', 'personal', ':(exclude)personal/check-deps.json');
+  const deps = JSON.parse(git('show', `${merged}:personal/check-deps.json`));
+  assert.equal(deps.version, '1.1.0');
+  assert.ok(deps.build_tauri_app.includes('libnew-dev'));
+  assert.ok(!deps.rust_lint.includes('libnew-dev'));
   git('diff', '--exit-code', next, merged, '--', '.', ':(exclude).github', ':(exclude)personal');
   assert.equal(git('status', '--porcelain'), '');
   write('local.txt', 'keep');

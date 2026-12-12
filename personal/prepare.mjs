@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { patchAccess } from './patch-access.mjs';
+import { toolchain } from './build-deps.mjs';
 import { patchUpdates } from './patch-updates.mjs';
 
 const controller = path.dirname(fileURLToPath(import.meta.url));
@@ -21,9 +22,7 @@ const pubkey = readFileSync(path.join(controller, 'updater.pub'), 'utf8').trim()
 if (!pubkey) throw new Error('Missing personal updater public key');
 
 const workflow = readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
-const cefRevision = workflow.match(/rev=([a-f0-9]{40})/)?.[1];
-const ndkVersions = new Set([...workflow.matchAll(/ndk[;/](\d+\.\d+\.\d+)/g)].map((match) => match[1]));
-if (!cefRevision || ndkVersions.size !== 1) throw new Error('Upstream Linux/Android toolchain changed; review build setup');
+const tools = toolchain(workflow);
 
 const accessFile = path.join(app, 'src/utils/access.ts');
 writeFileSync(accessFile, patchAccess(readFileSync(accessFile, 'utf8')));
@@ -71,8 +70,10 @@ const metadata = {
   repository,
   version: pkg.version,
   release_tag: 'personal-' + process.env.UPSTREAM_TAG + '-r' + revision,
-  cef_cli_rev: cefRevision,
-  ndk_version: [...ndkVersions][0],
+  ...tools,
+  ...(process.env.SOURCE_RUN_ID ? {
+    reused_from: { run_id: process.env.SOURCE_RUN_ID, platforms: JSON.parse(process.env.REUSED_PLATFORMS) },
+  } : {}),
 };
 writeJSON(path.join(root, 'personal/build.json'), metadata);
 console.log('Prepared ' + metadata.release_tag + ' from ' + metadata.upstream_sha);

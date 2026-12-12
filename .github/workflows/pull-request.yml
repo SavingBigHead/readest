@@ -34,6 +34,8 @@ jobs:
             tauri:
               - 'apps/readest-app/src-tauri/**'
               - '.github/workflows/pull-request.yml'
+              - 'personal/build-deps.mjs'
+              - 'personal/check-deps.json'
       # Unconditional: the check must also run when its own source
       # (scripts/check-eink-identity-sync.mjs) changes, which the tauri
       # paths-filter above does not match.
@@ -58,8 +60,10 @@ jobs:
       - name: Install system dependencies
         if: steps.changes.outputs.tauri == 'true'
         run: |
+          packages=$(node personal/build-deps.mjs rust_lint)
+          read -ra deps <<< "$packages"
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libclang-dev g++ libfontconfig-dev libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libsoup-3.0-dev
+          sudo apt-get install -y "${deps[@]}"
       - name: Format check
         if: steps.changes.outputs.tauri == 'true'
         working-directory: apps/readest-app/src-tauri
@@ -357,6 +361,8 @@ jobs:
               - 'packages/**'
               - 'pnpm-lock.yaml'
               - '.github/workflows/pull-request.yml'
+              - 'personal/build-deps.mjs'
+              - 'personal/check-deps.json'
 
       - name: setup pnpm
         if: steps.changes.outputs.tauri == 'true'
@@ -430,8 +436,10 @@ jobs:
       - name: install system dependencies
         if: steps.changes.outputs.tauri == 'true'
         run: |
+          packages=$(node personal/build-deps.mjs build_tauri_app)
+          read -ra deps <<< "$packages"
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libclang-dev g++ libfontconfig-dev libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libsoup-3.0-dev xvfb
+          sudo apt-get install -y "${deps[@]}"
 
       - name: run tauri tests
         if: steps.changes.outputs.tauri == 'true'

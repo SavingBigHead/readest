@@ -1,0 +1,30 @@
+{
+  "version": "0.12.26",
+  "rust_lint": [
+    "pkg-config",
+    "libasound2-dev",
+    "libclang-dev",
+    "g++",
+    "libfontconfig-dev",
+    "libglib2.0-dev",
+    "libgtk-3-dev",
+    "libwebkit2gtk-4.1-dev",
+    "libappindicator3-dev",
+    "librsvg2-dev",
+    "libsoup-3.0-dev"
+  ],
+  "build_tauri_app": [
+    "pkg-config",
+    "libasound2-dev",
+    "libclang-dev",
+    "g++",
+    "libfontconfig-dev",
+    "libglib2.0-dev",
+    "libgtk-3-dev",
+    "libwebkit2gtk-4.1-dev",
+    "libappindicator3-dev",
+    "librsvg2-dev",
+    "libsoup-3.0-dev",
+    "xvfb"
+  ]
+}
