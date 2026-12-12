@@ -5,9 +5,10 @@ import {
   DEFAULT_DAILY_TRANSLATION_QUOTA,
   DEFAULT_DAILY_TTS_QUOTA,
   DEFAULT_STORAGE_QUOTA,
+  FREE_PLAN_DEVICE_LIMIT,
 } from '@/services/constants';
 import { isWebAppPlatform } from '@/services/environment';
-import { getDailyUsage } from '@/services/translators/utils';
+import { getDailyUsage } from '@/services/translators/dailyUsage';
 import { getRuntimeConfig } from '@/services/runtimeConfig';
 
 interface Token {
@@ -48,7 +49,7 @@ export const getUserProfilePlan = (token: string): UserPlan => {
 export const EMAIL_IN_PLANS: readonly UserPlan[] = ['plus', 'pro', 'purchase'];
 
 export const isEmailInPlan = (plan: UserPlan, customizationPurchased: boolean): boolean =>
-  hasCustomizationEntitlement(plan, customizationPurchased);
+  isCustomizationAllowed(plan, customizationPurchased);
 
 /**
  * Plans that include third-party cloud sync (WebDAV / Google Drive): any paid
@@ -123,6 +124,17 @@ export const isAbsOfflineAllowed = (plan: UserPlan, customizationPurchased: bool
   !ABS_OFFLINE_REQUIRES_PREMIUM || isAbsOfflineInPlan(plan, customizationPurchased);
 
 /**
+ * Master switch for the Anki paywall: sending words to AnkiDroid, importing a
+ * deck back, and the Anki file export are premium ({@link isCustomizationAllowed}).
+ * CSV export stays free. Client-side gate, like the TTS cache. Flipping it off
+ * ungates every plan.
+ */
+export const ANKI_REQUIRES_PREMIUM = true;
+
+export const isAnkiAllowed = (plan: UserPlan, customizationPurchased: boolean): boolean =>
+  !ANKI_REQUIRES_PREMIUM || isCustomizationAllowed(plan, customizationPurchased);
+
+/**
  * Plans that include Nearby BookDrop device pairing — trusted devices whose
  * drops skip the per-transfer confirmation dialog: any paid plan (Plus, Pro,
  * and Lifetime `purchase`). Free users see the pairing affordance with a
@@ -184,14 +196,18 @@ export const isSelfHosted = (): boolean =>
  * The single gate for premium features: a self-hosted deployment, a paid
  * subscription, or the Full Customization unlock bought outright.
  */
-// Personal builds unlock device features, while official account claims remain untouched.
-const isPersonalEdition = (): boolean => process.env['NEXT_PUBLIC_PERSONAL_EDITION'] === 'true';
-
-const hasCustomizationEntitlement = (plan: UserPlan, customizationPurchased: boolean): boolean =>
+export const isCustomizationAllowed = (plan: UserPlan, customizationPurchased: boolean): boolean =>
   isSelfHosted() || customizationPurchased || PREMIUM_PLANS.includes(plan);
 
-export const isCustomizationAllowed = (plan: UserPlan, customizationPurchased: boolean): boolean =>
-  isPersonalEdition() || hasCustomizationEntitlement(plan, customizationPurchased);
+/**
+ * How many devices the account may sign in to sync on: three on the Free
+ * plan, or null for no limit, which is every other plan, any purchase and a
+ * self-hosted deployment.
+ */
+export const getDeviceLimit = (token: string): number | null =>
+  isSelfHosted() || getUserProfilePlan(token) !== 'free' || getCustomizationPurchased(token)
+    ? null
+    : FREE_PLAN_DEVICE_LIMIT;
 
 /**
  * Custom translators (the user's own OpenAI-compatible LLM or DeepL key) are a
@@ -200,10 +216,9 @@ export const isCustomizationAllowed = (plan: UserPlan, customizationPurchased: b
  * a reader window never sees a premium user as free while the plan loads.
  */
 export const isCustomTranslatorAllowed = (token: string | null | undefined): boolean =>
-  isPersonalEdition() ||
-  (token
+  token
     ? isCustomizationAllowed(getUserProfilePlan(token), getCustomizationPurchased(token))
-    : isSelfHosted());
+    : isSelfHosted();
 
 /**
  * Custom TTS services (the user's own OpenAI-compatible speech endpoint) are
@@ -294,6 +309,15 @@ export const getAccessToken = async (): Promise<string | null> => {
   const { data } = await supabase.auth.getSession();
   return data?.session?.access_token ?? null;
 };
+
+/**
+ * The token of the account the app shows as signed in, for the plan claims of
+ * client-side premium gates (the same token `useAuth()` hands the translator
+ * popup). AuthContext keeps it through offline spells and login-server
+ * outages, while {@link getAccessToken} returns null once the session expires
+ * and can't refresh (#7827). It may be expired, so never send it to a server.
+ */
+export const getSignedInToken = (): string | null => localStorage.getItem('token');
 
 export const getUserID = async (): Promise<string | null> => {
   if (isWebAppPlatform()) {
